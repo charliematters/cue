@@ -20,6 +20,10 @@
     .switcher { display: flex; gap: 4px; padding: 4px; border-radius: 14px; }
     .switcher button { border: 0; background: transparent; color: inherit; border-radius: 10px; padding: 10px 14px; font-size: 12px; font-weight: 750; white-space: nowrap; }
     .switcher button[aria-selected="true"] { background: var(--tab-active); color: var(--tab-active-ink); box-shadow: 0 1px 5px #0002; }
+    .topbar-tools { display: flex; align-items: center; gap: 15px; min-width: 0; }
+    .level-meter { width: 96px; flex: 0 0 96px; }
+    .level-track { height: 9px; overflow: hidden; border-radius: 9px; background: var(--progress-bg); }
+    .level-fill { display: block; width: 0; height: 100%; background: var(--accent); }
     .layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 365px minmax(0, 1fr); }
     .playlist { padding: 27px 19px 20px 24px; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
     .side-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 19px; }
@@ -167,7 +171,8 @@
     }
     @media (max-width:650px) {
       .topbar { min-height:auto; }
-      .switcher { width:100%; overflow-x:auto; }
+      .topbar-tools { width:100%; }
+      .switcher { flex:1; min-width:0; overflow-x:auto; }
       .switcher button { flex:1; }
       .layout { display:flex; flex-direction:column; }
       .playlist { order:2; flex:1; overflow-y:auto; border-right:0 !important; border-top:1px solid var(--rule); }
@@ -196,12 +201,15 @@
   <div class="app">
     <header class="topbar">
       <div class="brand"><div class="brand-mark" aria-hidden="true">▶</div><div class="brand-title">Cue / Play</div></div>
-      <nav class="switcher" aria-label="Choose colour theme">
-        <button type="button" data-switch="board" aria-selected="true">Sea Glass</button>
-        <button type="button" data-switch="desk" aria-selected="false">Midnight Mint</button>
-        <button type="button" data-switch="brutalist-light" aria-selected="false">Brutalist Light</button>
-        <button type="button" data-switch="brutalist-dark" aria-selected="false">Brutalist Dark</button>
-      </nav>
+      <div class="topbar-tools">
+        <div class="level-meter" role="meter" aria-label="Output level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="level-track"><span class="level-fill" id="levelFill"></span></div></div>
+        <nav class="switcher" aria-label="Choose colour theme">
+          <button type="button" data-switch="board" aria-selected="true">Sea Glass</button>
+          <button type="button" data-switch="desk" aria-selected="false">Midnight Mint</button>
+          <button type="button" data-switch="brutalist-light" aria-selected="false">Brutalist Light</button>
+          <button type="button" data-switch="brutalist-dark" aria-selected="false">Brutalist Dark</button>
+        </nav>
+      </div>
     </header>
     <div class="layout">
       <aside class="playlist" aria-label="Playlist">
@@ -224,6 +232,36 @@
     let cues = [], armedId = null, playingId = null, elapsed = 0, fadeTimer = null, fadeStartedAt = 0, isFading = false, draggedId = null;
     const $ = id => document.getElementById(id);
     const audio = $('audio');
+    const levelMeter = document.querySelector('.level-meter'), levelSamples = new Uint8Array(1024);
+    let meterContext = null, analyser = null, meterFrame = null, meterLevel = 0;
+    function updateMeter() {
+      analyser.getByteTimeDomainData(levelSamples);
+      const energy = levelSamples.reduce((sum, sample) => sum + ((sample - 128) / 128) ** 2, 0) / levelSamples.length;
+      const db = 10 * Math.log10(Math.max(energy, 1e-6));
+      const target = Math.min(100, Math.max(0, (db + 60) / 60 * 100));
+      meterLevel += (target - meterLevel) * (target > meterLevel ? .35 : .12);
+      $('levelFill').style.width = `${meterLevel}%`;
+      levelMeter.setAttribute('aria-valuenow', Math.round(meterLevel));
+      meterFrame = requestAnimationFrame(updateMeter);
+    }
+    function startMeter() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!meterContext) {
+        meterContext = new AudioContextClass();
+        analyser = meterContext.createAnalyser();
+        analyser.fftSize = 1024;
+        meterContext.createMediaElementSource(audio).connect(analyser).connect(meterContext.destination);
+      }
+      meterContext.resume().catch(() => {});
+      if (!meterFrame) updateMeter();
+    }
+    function stopMeter() {
+      cancelAnimationFrame(meterFrame); meterFrame = null;
+      meterLevel = 0;
+      $('levelFill').style.width = '0%';
+      levelMeter.setAttribute('aria-valuenow', 0);
+    }
     const metadataQueue = [];
     let metadataProbe = null, metadataActive = null, metadataTimeout = null;
     const fmt = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2,'0')}`;
@@ -286,6 +324,7 @@
     }
     function stopPlayback(renderAfter = true) {
       clearInterval(fadeTimer); fadeTimer = null; isFading = false; fadeStartedAt = 0;
+      stopMeter();
       audio.pause(); audio.removeAttribute('src'); audio.load(); audio.volume = 1;
       playingId = null; elapsed = 0;
       if (renderAfter) render();
@@ -295,6 +334,7 @@
       stopPlayback(false);
       armedId = cue.id; playingId = cue.id; elapsed = 0;
       audio.src = cue.url; audio.volume = 1;
+      startMeter();
       audio.play().catch(() => { if (playingId === cue.id) { stopPlayback(); alert('This MP3 could not be played by the browser.'); } });
       render();
     }
