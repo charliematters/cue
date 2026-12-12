@@ -38,14 +38,14 @@
     .list-tools button[data-list-action="clear"] { color: var(--remove-ink); }
     .cue-list { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; scrollbar-color: var(--upload-border) transparent; }
     .cue-entry { position: relative; flex: 0 0 auto; }
-    .cue { width: 100%; color: inherit; text-align: left; background: var(--cue-bg); border: 1px solid var(--cue-border); border-radius: 13px; padding: 12px 10px 36px 13px; display: grid; grid-template-columns: 25px minmax(0,1fr) auto; gap: 9px; align-items: center; transition: transform .16s, border-color .16s, background .16s; }
-    .cue:hover { transform: translateX(2px); }
+    .cue { width: 100%; color: inherit; text-align: left; background: var(--cue-bg); border: 1px solid var(--cue-border); border-radius: 13px; padding: 12px 10px 36px 13px; display: grid; grid-template-columns: 25px minmax(0,1fr) auto; gap: 9px; align-items: center; transition: border-color .16s, background .16s; }
+    .cue:hover { background: var(--cue-active); }
     .cue[aria-current="true"] { background: var(--cue-active); border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
     .cue.is-playing { border-color: var(--playing-border); }
     .cue.drag-over { border-top: 3px solid var(--accent); }
     .cue-num { font-size: 11px; font-weight: 850; opacity: .5; text-align: center; }
     .cue-title { display: block; font-size: 13px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .cue-meta { display: block; font-size: 10px; opacity: .55; margin-top: 4px; text-transform: uppercase; letter-spacing: .06em; }
+    .cue-meta { display: block; font-size: 10px; opacity: .55; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cue-trail { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
     .cue-time { font-variant-numeric: tabular-nums; font-size: 10px; opacity: .55; }
     .cue-state { color: var(--accent); font-size: 9px; font-weight: 850; text-transform: uppercase; letter-spacing: .06em; }
@@ -265,12 +265,101 @@
     const metadataQueue = [];
     let metadataProbe = null, metadataActive = null, metadataTimeout = null;
     const fmt = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2,'0')}`;
-    const durationLabel = cue => Number.isFinite(cue?.duration) && cue.duration > 0 ? fmt(cue.duration) : cue?.metadataState === 'pending' ? '…' : '—';
+    const cueLength = cue => cue?.duration ? Math.max(0, Math.min(cue.trimEnd ?? cue.duration, cue.duration) - (cue.trimStart ?? 0)) : 0;
+    const durationLabel = cue => cueLength(cue) ? fmt(cueLength(cue)) : cue?.metadataState === 'pending' ? '…' : '—';
     const current = () => cues.find(c => c.id === playingId);
     const armed = () => cues.find(c => c.id === armedId);
     const nextCue = () => { const i = cues.findIndex(c => c.id === playingId); return i >= 0 ? cues[i+1] : null; };
     const nextTarget = () => current() && armedId !== playingId && armed() ? armed() : nextCue();
     const esc = text => String(text).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    const syncsafe = bytes => bytes.reduce((size, byte) => (size << 7) | byte, 0);
+    function decodeMp3Title(bytes) {
+      const encoding = bytes[0], text = bytes.slice(1);
+      try {
+        let decoder;
+        if (encoding === 0) decoder = new TextDecoder('windows-1252');
+        else if (encoding === 3) decoder = new TextDecoder('utf-8');
+        else if (encoding === 2) decoder = new TextDecoder('utf-16be');
+        else if (encoding === 1) {
+          const bigEndian = text[0] === 0xfe && text[1] === 0xff;
+          decoder = new TextDecoder(bigEndian ? 'utf-16be' : 'utf-16le');
+        } else return null;
+        return decoder.decode(text).replace(/^\uFEFF/, '').split('\0')[0].trim() || null;
+      } catch { return null; }
+    }
+    async function mp3Title(file) {
+      const header = new Uint8Array(await file.slice(0, 10).arrayBuffer());
+      if (header.length === 10 && String.fromCharCode(...header.slice(0, 3)) === 'ID3' && [2, 3, 4].includes(header[3])) {
+        const version = header[3], tagEnd = Math.min(file.size, 10 + syncsafe(header.slice(6, 10)));
+        let offset = 10;
+        if (header[5] & 0x40) {
+          if (version === 2) offset = tagEnd;
+          else {
+            const extended = new Uint8Array(await file.slice(offset, offset + 4).arrayBuffer());
+            if (extended.length < 4) return null;
+            const size = version === 4 ? syncsafe(extended) : new DataView(extended.buffer).getUint32(0);
+            offset += version === 4 ? size : size + 4;
+          }
+        }
+        const headerSize = version === 2 ? 6 : 10;
+        while (offset + headerSize <= tagEnd) {
+          const frame = new Uint8Array(await file.slice(offset, offset + headerSize).arrayBuffer());
+          const id = String.fromCharCode(...frame.slice(0, version === 2 ? 3 : 4));
+          if (!/^[A-Z0-9]+$/.test(id)) break;
+          const size = version === 2 ? (frame[3] << 16) | (frame[4] << 8) | frame[5] : version === 4 ? syncsafe(frame.slice(4, 8)) : new DataView(frame.buffer).getUint32(4);
+          if (!size || offset + headerSize + size > tagEnd) break;
+          if (id === (version === 2 ? 'TT2' : 'TIT2')) {
+            if (version === 3 && (frame[9] & 0xc0) || version === 4 && (frame[9] & 0x0c)) break;
+            let value = new Uint8Array(await file.slice(offset + headerSize, offset + headerSize + size).arrayBuffer());
+            if (header[5] & 0x80 || version === 4 && frame[9] & 0x02) value = value.filter((byte, i) => byte !== 0 || value[i-1] !== 0xff);
+            return decodeMp3Title(value);
+          }
+          offset += headerSize + size;
+        }
+      }
+      if (file.size >= 128) {
+        const tag = new Uint8Array(await file.slice(-128).arrayBuffer());
+        if (String.fromCharCode(...tag.slice(0, 3)) === 'TAG') return new TextDecoder('windows-1252').decode(tag.slice(3, 33)).replace(/\0.*$/, '').trim() || null;
+      }
+      return null;
+    }
+    const trimQueue = [];
+    let trimScanning = false, trimContext = null;
+    async function scanNextTrim() {
+      if (trimScanning) return;
+      trimScanning = true;
+      while (trimQueue.length) {
+        const {cue, file} = trimQueue.shift();
+        if (!cues.includes(cue)) continue;
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) { trimQueue.length = 0; break; }
+          trimContext ||= new AudioContextClass();
+          const buffer = await trimContext.decodeAudioData(await file.arrayBuffer());
+          if (!cues.includes(cue)) continue;
+          const channels = Array.from({length: buffer.numberOfChannels}, (_, i) => buffer.getChannelData(i));
+          const windowSize = Math.max(1, Math.floor(buffer.sampleRate * .01));
+          const audible = windowIndex => {
+            const start = windowIndex * windowSize, end = Math.min(start + windowSize, buffer.length);
+            let energy = 0;
+            for (let sample = start; sample < end; sample++) {
+              for (const channel of channels) energy += channel[sample] * channel[sample];
+            }
+            return energy / ((end - start) * channels.length) > .00001; // About -50 dBFS RMS.
+          };
+          const windowCount = Math.ceil(buffer.length / windowSize);
+          let first = 0, last = windowCount - 1;
+          while (first < windowCount && !audible(first)) first++;
+          if (first === windowCount) continue;
+          while (last > first && !audible(last)) last--;
+          cue.trimStart = Math.max(0, first * windowSize / buffer.sampleRate - .08);
+          cue.trimEnd = Math.min(buffer.duration, (last + 1) * windowSize / buffer.sampleRate + .08);
+          if (playingId === cue.id && audio.currentTime < cue.trimStart) audio.currentTime = cue.trimStart;
+          renderList(); updateProgress();
+        } catch { /* Unsupported or damaged MP3s still play without trimming. */ }
+      }
+      trimScanning = false;
+    }
     function scanNextMetadata() {
       if (metadataActive) return;
       while (metadataQueue.length) {
@@ -350,7 +439,7 @@
     }
     function updateProgress() {
       const cue = current() || armed();
-      const length = Number.isFinite(cue?.duration) && cue.duration > 0 ? cue.duration : 0;
+      const length = cueLength(cue);
       const pos = current() ? elapsed : 0;
       $('elapsed').textContent = fmt(pos);
       $('duration').textContent = durationLabel(cue);
@@ -371,7 +460,7 @@
     }
     function renderControls() {
       const active = !!current(), next = nextTarget();
-      $('controls').innerHTML = active ? `<button class="control stop" type="button" data-control="stop"><span class="control-icon" aria-hidden="true">■</span><span><strong>Stop now</strong><small>Cut audio immediately</small></span></button><button class="control fade" type="button" data-control="fade" ${isFading?'disabled':''}><span class="control-icon" aria-hidden="true">◒</span><span><strong>${isFading?'Fading…':'Fade out'}</strong><small>Fade to silence in 2 seconds</small></span></button><button class="control next" type="button" data-control="next" ${next?'':'disabled'}><span class="control-icon" aria-hidden="true">⏭</span><span><strong>Next cue now</strong><small>${next ? `Switch to ${esc(next.name)} immediately` : 'No next cue selected or in playlist'}</small></span></button>` : `<button class="control go" type="button" data-control="go" ${armed()?'':'disabled'}><span><strong>Play cue</strong><small>${armed() ? `Start “${esc(armed().name)}” now` : 'Select a cue from the playlist'}</small></span><span class="control-icon" aria-hidden="true">▶</span></button>`;
+      $('controls').innerHTML = active ? `<button class="control stop" type="button" data-control="stop"><span class="control-icon" aria-hidden="true">■</span><span><strong>Stop now</strong><small>Space · Cut audio immediately</small></span></button><button class="control fade" type="button" data-control="fade" ${isFading?'disabled':''}><span class="control-icon" aria-hidden="true">◒</span><span><strong>${isFading?'Fading…':'Fade out'}</strong><small>Fade to silence in 2 seconds</small></span></button><button class="control next" type="button" data-control="next" ${next?'':'disabled'}><span class="control-icon" aria-hidden="true">⏭</span><span><strong>Next cue now</strong><small>${next ? `Switch to ${esc(next.name)} immediately` : 'No next cue selected or in playlist'}</small></span></button>` : `<button class="control go" type="button" data-control="go" ${armed()?'':'disabled'}><span><strong>Play cue</strong><small>${armed() ? `Space · Start “${esc(armed().name)}” now` : 'Select a cue from the playlist'}</small></span><span class="control-icon" aria-hidden="true">▶</span></button>`;
     }
     function render() {
       const active = current(), cue = active || armed();
@@ -410,15 +499,23 @@
     $('cueList').addEventListener('dragleave', e => { e.target.closest('.cue')?.classList.remove('drag-over'); });
     $('cueList').addEventListener('drop', e => { const row = e.target.closest('.cue'); if (!row || draggedId == null) return; e.preventDefault(); const from = cues.findIndex(c=>c.id===draggedId), to = cues.findIndex(c=>c.id===Number(row.dataset.id)); if (from >= 0 && to >= 0) cues.splice(to,0,cues.splice(from,1)[0]); draggedId=null; render(); });
     $('controls').addEventListener('click', e => { const action = e.target.closest('[data-control]')?.dataset.control; if (action === 'go') startCue(armed()); if (action === 'stop') stopPlayback(); if (action === 'fade') fadeOut(); if (action === 'next') startCue(nextTarget()); });
+    document.addEventListener('keydown', e => {
+      if ((e.code !== 'Space' && e.key !== ' ') || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.target instanceof Element && (e.target.isContentEditable || e.target.closest('input, textarea, select, button, [role="button"], [contenteditable]'))) return;
+      if (!current() && !armed()) return;
+      e.preventDefault();
+      if (current()) stopPlayback(); else startCue(armed());
+    });
     document.querySelector('.list-tools').addEventListener('click', e => {
       const action = e.target.closest('[data-list-action]')?.dataset.listAction;
       if (!action || !cues.length) return;
-      if (action === 'sort') cues.sort((a,b) => a.name.localeCompare(b.name,undefined,{sensitivity:'base',numeric:true}));
+      if (action === 'sort') cues.sort((a,b) => a.detail.localeCompare(b.detail,undefined,{sensitivity:'base',numeric:true}));
       if (action === 'reverse') cues.reverse();
       if (action === 'clear') {
         if (!confirm(`Remove all ${cues.length} cues from this playlist?`)) return;
         stopPlayback(false);
         resetMetadataScan();
+        trimQueue.length = 0;
         cues.forEach(cue => { if (cue.url) URL.revokeObjectURL(cue.url); });
         cues = []; armedId = null;
       }
@@ -428,11 +525,12 @@
     $('fileInput').addEventListener('change', e => {
       const files = [...e.target.files].filter(f => /\.mp3$/i.test(f.name) || f.type === 'audio/mpeg');
       for (const file of files) {
-        const cue = { id:Date.now()+Math.random(), name:file.name.replace(/\.mp3$/i,''), detail:'Uploaded MP3', duration:null, metadataState:'pending', url:URL.createObjectURL(file) };
-        cues.push(cue); metadataQueue.push(cue);
+        const cue = { id:Date.now()+Math.random(), name:file.name, detail:file.name, duration:null, metadataState:'pending', url:URL.createObjectURL(file) };
+        cues.push(cue); metadataQueue.push(cue); trimQueue.push({cue, file});
+        mp3Title(file).then(title => { if (title && cues.includes(cue)) { cue.name = title; render(); } }).catch(() => {});
       }
       if (!armedId) armedId = cues[0]?.id || null;
-      e.target.value=''; render(); scanNextMetadata();
+      e.target.value=''; render(); scanNextMetadata(); scanNextTrim();
     });
     function updatePlayingDuration() {
       const cue = current();
@@ -442,13 +540,24 @@
       }
     }
     audio.addEventListener('loadedmetadata', updatePlayingDuration);
+    audio.addEventListener('loadedmetadata', () => {
+      const cue = current();
+      if (cue?.trimStart && audio.currentTime < cue.trimStart) audio.currentTime = cue.trimStart;
+    });
     audio.addEventListener('durationchange', updatePlayingDuration);
-    audio.addEventListener('timeupdate', () => { elapsed=audio.currentTime; updateProgress(); });
-    audio.addEventListener('ended', () => {
+    function finishPlayingCue() {
+      if (!current()) return;
       const followingCue = nextCue();
       if (followingCue) armedId = followingCue.id;
       stopPlayback();
+    }
+    audio.addEventListener('timeupdate', () => {
+      const cue = current();
+      if (cue?.trimEnd != null && audio.currentTime >= cue.trimEnd) { finishPlayingCue(); return; }
+      elapsed = Math.max(0, audio.currentTime - (cue?.trimStart ?? 0));
+      updateProgress();
     });
+    audio.addEventListener('ended', finishPlayingCue);
     document.querySelectorAll('[data-switch]').forEach(button => button.addEventListener('click', () => { document.body.dataset.view=button.dataset.switch; document.querySelectorAll('[data-switch]').forEach(b => b.setAttribute('aria-selected',String(b===button))); }));
     render();
   </script>
