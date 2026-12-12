@@ -383,7 +383,11 @@
     audio.addEventListener('loadedmetadata', updatePlayingDuration);
     audio.addEventListener('durationchange', updatePlayingDuration);
     audio.addEventListener('timeupdate', () => { elapsed=audio.currentTime; updateProgress(); });
-    audio.addEventListener('ended', () => stopPlayback());
+    audio.addEventListener('ended', () => {
+      const followingCue = nextCue();
+      if (followingCue) armedId = followingCue.id;
+      stopPlayback();
+    });
     document.querySelectorAll('[data-switch]').forEach(button => button.addEventListener('click', () => { document.body.dataset.view=button.dataset.switch; document.querySelectorAll('[data-switch]').forEach(b => b.setAttribute('aria-selected',String(b===button))); }));
     render();
   </script>
