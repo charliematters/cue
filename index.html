@@ -32,7 +32,7 @@
     .list-tools button { min-height: 36px; border: 1px solid var(--cue-border); border-radius: 8px; background: var(--cue-bg); color: inherit; font-size: 11px; font-weight: 750; }
     .list-tools button:hover:not(:disabled) { background: var(--cue-active); }
     .list-tools button[data-list-action="clear"] { color: var(--remove-ink); }
-    .cue-list { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; padding-right: 4px; scrollbar-color: var(--upload-border) transparent; }
+    .cue-list { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; scrollbar-color: var(--upload-border) transparent; }
     .cue-entry { position: relative; flex: 0 0 auto; }
     .cue { width: 100%; color: inherit; text-align: left; background: var(--cue-bg); border: 1px solid var(--cue-border); border-radius: 13px; padding: 12px 10px 36px 13px; display: grid; grid-template-columns: 25px minmax(0,1fr) auto; gap: 9px; align-items: center; transition: transform .16s, border-color .16s, background .16s; }
     .cue:hover { transform: translateX(2px); }
@@ -117,24 +117,43 @@
     body[data-view="board"] .control.go { min-height:178px; }
     body[data-view="board"] .main-foot { margin-top:auto; }
 
-    /* 03 — Amber Spotlight */
-    body[data-view="show"] { --ink:#fff9e7; --muted:#a79f8e; --accent:#f8cd6c; --tab-active:#4c3b1d; --tab-active-ink:#fff2c7; --cue-bg:#171715; --cue-border:#38352b; --cue-active:#342c19; --playing-border:#f8cd6c; --upload-bg:#181816; --upload-border:#736745; --progress-bg:#343128; --rule:#423d30; --idle-dot:#f8cd6c; --idle-halo:#f8cd6c20; --live-dot:#f8cd6c; --live-halo:#f8cd6c28; --stop-bg:#ec5646; --stop-ink:#fff; --fade-bg:#f8cd6c; --fade-ink:#241a09; --next-bg:#e4dbc6; --next-ink:#242017; --go-bg:#f8cd6c; --go-ink:#231a09; --remove-ink:#ef9b94; background:#111110; color:var(--ink); }
-    body[data-view="show"] .topbar { background:#181816; border-bottom:1px solid #38352b; }
-    body[data-view="show"] .brand-mark { background:#f8cd6c; color:#251b09; }
-    body[data-view="show"] .switcher { background:#111110; }
-    body[data-view="show"] .playlist { background:#151513; border-right:1px solid #38352b; }
-    body[data-view="show"] .count { background:#342c19; color:#f8cd6c; }
-    body[data-view="show"] .main { background:linear-gradient(135deg,#111110 40%,#241d10); }
-    body[data-view="show"] .now { text-align:center; align-items:center; }
-    body[data-view="show"] .now h1 { font-size:clamp(48px,7.5vw,110px); line-height:.96; text-transform:uppercase; letter-spacing:-.065em; max-width:1000px; }
-    body[data-view="show"] .now-kicker { margin-bottom:22px; }
-    body[data-view="show"] .progress-wrap { width:min(100%,660px); }
-    body[data-view="show"] .controls { max-width:none; }
-    body[data-view="show"] .control { min-height:160px; border-radius:8px; padding:23px; }
-    body[data-view="show"] .control strong { font-size:22px; text-transform:uppercase; }
-    body[data-view="show"] .control.go { min-height:190px; }
-    body[data-view="show"] .go strong { font-size:46px; }
-    body[data-view="show"] .main-foot { text-transform:uppercase; font-size:10px; letter-spacing:.06em; }
+    /* 03 / 04 — Brutalist Light and Brutalist Dark */
+    body[data-view="brutalist-light"] { --ink:#111; --muted:#444; --accent:#111; --tab-active:#111; --tab-active-ink:#fff; --cue-bg:#fff; --cue-border:#111; --cue-active:#e5e5e5; --playing-border:#111; --upload-bg:#fff; --upload-border:#111; --progress-bg:#d6d6d6; --rule:#111; --idle-dot:#111; --idle-halo:transparent; --live-dot:#111; --live-halo:transparent; --stop-bg:#111; --stop-ink:#fff; --fade-bg:#fff; --fade-ink:#111; --next-bg:#fff; --next-ink:#111; --go-bg:#111; --go-ink:#fff; --remove-ink:#111; background:#fff; color:var(--ink); }
+    body[data-view="brutalist-dark"] { --ink:#fff; --muted:#bbb; --accent:#fff; --tab-active:#fff; --tab-active-ink:#111; --cue-bg:#111; --cue-border:#fff; --cue-active:#333; --playing-border:#fff; --upload-bg:#111; --upload-border:#fff; --progress-bg:#444; --rule:#fff; --idle-dot:#fff; --idle-halo:transparent; --live-dot:#fff; --live-halo:transparent; --stop-bg:#fff; --stop-ink:#111; --fade-bg:#111; --fade-ink:#fff; --next-bg:#111; --next-ink:#fff; --go-bg:#fff; --go-ink:#111; --remove-ink:#fff; background:#111; color:var(--ink); }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .topbar { background:var(--cue-bg); border-bottom:3px solid var(--rule); }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .brand-mark { background:var(--ink); color:var(--cue-bg); }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .switcher { background:var(--cue-bg); border:2px solid var(--rule); }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .switcher button[aria-selected="true"] { box-shadow:none; }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .playlist { background:var(--cue-bg); border-right:3px solid var(--rule); }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .count { background:var(--ink); color:var(--cue-bg); }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .main { background:var(--cue-bg); }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .brand-mark,
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .switcher,
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .switcher button,
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .count,
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .list-tools button,
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .cue,
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .cue-tools button,
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .empty,
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .upload,
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .status-dot,
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .progress,
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .armed-banner,
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .control { border-radius:0; box-shadow:none; }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .status-dot { box-shadow:none; }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) button:focus-visible,
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) label:focus-within,
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .cue:focus-visible { outline-color:var(--ink); }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .now { border-bottom:3px solid var(--rule); margin-bottom:22px; }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .now h1 { font-size:clamp(48px,7.5vw,110px); line-height:.95; text-transform:uppercase; letter-spacing:-.07em; max-width:1000px; }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .now-kicker { letter-spacing:.25em; }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .progress { height:10px; }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .controls { max-width:none; }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .control { border:3px solid var(--rule); min-height:150px; padding:23px; }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .control strong { font-size:22px; text-transform:uppercase; }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .control.go { min-height:180px; }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .go strong { font-size:46px; }
+    body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .main-foot { text-transform:uppercase; font-size:10px; letter-spacing:.06em; }
 
     @media (max-width:850px) {
       .topbar { flex-wrap:wrap; padding:15px 18px; }
@@ -155,7 +174,7 @@
       .cue-list { flex:none; overflow:visible; }
       .main { order:1; flex:0 0 49%; min-height:0; padding:14px 18px; }
       .now { min-height:100px; padding:12px 0; }
-      .now h1, body[data-view="show"] .now h1 { font-size:clamp(32px,9vw,50px); }
+      .now h1, body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .now h1 { font-size:clamp(32px,9vw,50px); }
       .now-detail { font-size:11px; margin-top:8px; }
       .progress-wrap { margin-top:10px; }
       .armed-banner { margin-top:8px; padding:7px 10px; }
@@ -168,7 +187,8 @@
       .go .control-icon { font-size:30px; }
       .main-foot { display:none; }
       body[data-view="board"] .now { min-height:100px; margin:8px 0; padding:14px; }
-      body[data-view="show"] .now { padding:12px 0; }
+      body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .now { padding:12px 0; }
+      body:is([data-view="brutalist-light"], [data-view="brutalist-dark"]) .playlist { border-top:3px solid var(--rule); }
     }
   </style>
 </head>
@@ -179,7 +199,8 @@
       <nav class="switcher" aria-label="Choose colour theme">
         <button type="button" data-switch="board" aria-selected="true">Sea Glass</button>
         <button type="button" data-switch="desk" aria-selected="false">Midnight Mint</button>
-        <button type="button" data-switch="show" aria-selected="false">Amber Spotlight</button>
+        <button type="button" data-switch="brutalist-light" aria-selected="false">Brutalist Light</button>
+        <button type="button" data-switch="brutalist-dark" aria-selected="false">Brutalist Dark</button>
       </nav>
     </header>
     <div class="layout">
