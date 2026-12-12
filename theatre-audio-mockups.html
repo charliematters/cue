@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cue / Play</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root { font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { margin: 0; min-width: 320px; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: .4; }
+    button:focus-visible, label:focus-within, .cue:focus-visible { outline: 3px solid #57a4ff; outline-offset: 3px; }
+    .app { height: 100dvh; display: flex; flex-direction: column; }
+    .topbar { flex: 0 0 auto; min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 16px 28px; }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; font-size: 24px; line-height: 1; font-weight: 800; }
+    .brand-title { font-size: 15px; font-weight: 850; letter-spacing: -.03em; }
+    .switcher { display: flex; gap: 4px; padding: 4px; border-radius: 14px; }
+    .switcher button { border: 0; background: transparent; color: inherit; border-radius: 10px; padding: 10px 14px; font-size: 12px; font-weight: 750; white-space: nowrap; }
+    .switcher button[aria-selected="true"] { background: var(--tab-active); color: var(--tab-active-ink); box-shadow: 0 1px 5px #0002; }
+    .layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 365px minmax(0, 1fr); }
+    .playlist { padding: 27px 19px 20px 24px; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+    .side-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 19px; }
+    .eyebrow { display: block; text-transform: uppercase; letter-spacing: .15em; font-size: 10px; font-weight: 850; }
+    h1, h2, h3, p { margin: 0; }
+    .side-head h2 { font-size: 24px; letter-spacing: -.055em; margin-top: 6px; }
+    .count { font-size: 11px; font-weight: 800; border-radius: 99px; padding: 6px 9px; margin-top: 2px; }
+    .side-help { font-size: 12px; line-height: 1.5; opacity: .58; margin-bottom: 14px; }
+    .list-tools { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 14px; }
+    .list-tools button { min-height: 36px; border: 1px solid var(--cue-border); border-radius: 8px; background: var(--cue-bg); color: inherit; font-size: 11px; font-weight: 750; }
+    .list-tools button:hover:not(:disabled) { background: var(--cue-active); }
+    .list-tools button[data-list-action="clear"] { color: var(--remove-ink); }
+    .cue-list { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; padding-right: 4px; scrollbar-color: var(--upload-border) transparent; }
+    .cue-entry { position: relative; flex: 0 0 auto; }
+    .cue { width: 100%; color: inherit; text-align: left; background: var(--cue-bg); border: 1px solid var(--cue-border); border-radius: 13px; padding: 12px 10px 36px 13px; display: grid; grid-template-columns: 25px minmax(0,1fr) auto; gap: 9px; align-items: center; transition: transform .16s, border-color .16s, background .16s; }
+    .cue:hover { transform: translateX(2px); }
+    .cue[aria-current="true"] { background: var(--cue-active); border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+    .cue.is-playing { border-color: var(--playing-border); }
+    .cue.drag-over { border-top: 3px solid var(--accent); }
+    .cue-num { font-size: 11px; font-weight: 850; opacity: .5; text-align: center; }
+    .cue-title { display: block; font-size: 13px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cue-meta { display: block; font-size: 10px; opacity: .55; margin-top: 4px; text-transform: uppercase; letter-spacing: .06em; }
+    .cue-trail { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+    .cue-time { font-variant-numeric: tabular-nums; font-size: 10px; opacity: .55; }
+    .cue-state { color: var(--accent); font-size: 9px; font-weight: 850; text-transform: uppercase; letter-spacing: .06em; }
+    .cue.is-playing .cue-state { color: var(--playing-border); }
+    .cue-tools { position: absolute; bottom: 7px; right: 9px; display: flex; gap: 3px; }
+    .cue-tools button { color: inherit; border: 1px solid var(--cue-border); background: transparent; width: 27px; height: 26px; border-radius: 6px; font-size: 13px; line-height: 1; }
+    .cue-tools button:hover { background: var(--cue-active); }
+    .empty { padding: 30px 16px; border: 1px dashed var(--cue-border); border-radius: 13px; font-size: 12px; line-height: 1.6; opacity: .7; }
+    .side-bottom { flex: 0 0 auto; padding-top: 15px; }
+    .upload { display: flex; justify-content: center; align-items: center; min-height: 46px; gap: 9px; border: 1px dashed var(--upload-border); background: var(--upload-bg); color: inherit; border-radius: 11px; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .upload:hover { border-style: solid; }
+    .upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .main { min-width: 0; min-height: 0; overflow-y: auto; padding: 30px clamp(24px, 5vw, 72px); display: flex; flex-direction: column; }
+    .main-head { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
+    .status { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }
+    .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--idle-dot); box-shadow: 0 0 0 4px var(--idle-halo); }
+    .status.live .status-dot { background: var(--live-dot); box-shadow: 0 0 0 4px var(--live-halo); }
+    .status.fading .status-dot { animation: fade-pulse .65s ease-in-out infinite alternate; }
+    @keyframes fade-pulse { to { opacity: .25; transform: scale(.7); } }
+    .now { flex: 1; min-height: 220px; display: flex; flex-direction: column; justify-content: center; padding: 32px 0; }
+    .now-kicker { color: var(--accent); font-size: 11px; font-weight: 850; letter-spacing: .17em; text-transform: uppercase; margin-bottom: 12px; }
+    .now h1 { font-size: clamp(38px, 5.6vw, 75px); line-height: 1.02; letter-spacing: -.07em; max-width: 900px; overflow-wrap: anywhere; }
+    .now-detail { font-size: 14px; opacity: .6; margin-top: 18px; line-height: 1.5; }
+    .progress-wrap { margin-top: 32px; max-width: 850px; }
+    .progress-labels { display: flex; justify-content: space-between; font-size: 11px; font-variant-numeric: tabular-nums; opacity: .52; font-weight: 700; margin-bottom: 9px; }
+    .progress { height: 6px; border-radius: 9px; background: var(--progress-bg); overflow: hidden; }
+    .progress span { display: block; height: 100%; width: 0%; background: var(--accent); border-radius: inherit; transition: width .2s linear; }
+    .armed-banner { display: none; margin-top: 23px; padding: 12px 15px; border: 1px solid var(--rule); border-radius: 10px; font-size: 12px; line-height: 1.4; }
+    .armed-banner.visible { display: inline-flex; align-self: flex-start; gap: 10px; align-items: baseline; }
+    .armed-banner span { color: var(--muted); font-size: 10px; font-weight: 850; text-transform: uppercase; letter-spacing: .1em; }
+    .armed-banner strong { font-size: 13px; }
+    .armed-banner em { display: block; color: var(--muted); font-size: 11px; font-style: normal; margin-top: 2px; }
+    .controls { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; max-width: 1000px; }
+    .control { border: 0; border-radius: 16px; min-height: 115px; color: inherit; text-align: left; padding: 19px 20px; display: flex; flex-direction: column; justify-content: space-between; transition: transform .15s, filter .15s; }
+    .control:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.06); }
+    .control-icon { font-size: 28px; line-height: 1; font-weight: 800; }
+    .control strong { display: block; font-size: 18px; letter-spacing: -.025em; }
+    .control small { display: block; font-size: 11px; opacity: .7; margin-top: 5px; line-height: 1.3; }
+    .control.go { grid-column: 1/-1; min-height: 160px; flex-direction: row; align-items: center; padding: 25px 32px; }
+    .go .control-icon { font-size: 56px; order: 2; }
+    .go strong { font-size: clamp(27px, 3vw, 38px); }
+    .go small { font-size: 13px; }
+    .control.stop { background: var(--stop-bg); color: var(--stop-ink); }
+    .control.fade { background: var(--fade-bg); color: var(--fade-ink); }
+    .control.next { background: var(--next-bg); color: var(--next-ink); }
+    .control.go { background: var(--go-bg); color: var(--go-ink); }
+    .main-foot { display: flex; justify-content: space-between; gap: 14px; padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--rule); font-size: 11px; line-height: 1.5; color: var(--muted); }
+    .main-foot strong { color: var(--ink); }
+    .main-foot span:last-child { text-align: right; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+
+    /* 01 — Midnight Mint */
+    body[data-view="desk"] { --ink:#f5f6f3; --muted:#91a09d; --accent:#a8efcc; --tab-active:#293a38; --tab-active-ink:#fff; --cue-bg:#172522; --cue-border:#2c3b39; --cue-active:#233c34; --playing-border:#e9bb67; --upload-bg:#152321; --upload-border:#52645d; --progress-bg:#2b3a37; --rule:#34433f; --idle-dot:#a8efcc; --idle-halo:#a8efcc20; --live-dot:#e9bb67; --live-halo:#e9bb6728; --stop-bg:#e66e68; --stop-ink:#25100f; --fade-bg:#e9bb67; --fade-ink:#2b2211; --next-bg:#d9e5de; --next-ink:#17231e; --go-bg:#a8efcc; --go-ink:#103022; --remove-ink:#ef9b94; background:#101b19; color:var(--ink); }
+    body[data-view="desk"] .topbar { background:#15221f; border-bottom:1px solid #2c3b39; }
+    body[data-view="desk"] .brand-mark { background:#a8efcc; color:#15352a; }
+    body[data-view="desk"] .switcher { background:#0e1917; }
+    body[data-view="desk"] .playlist { background:#13201d; border-right:1px solid #2c3b39; }
+    body[data-view="desk"] .count { background:#263732; color:#a8efcc; }
+    body[data-view="desk"] .main { background:radial-gradient(circle at 68% 30%,#19352b 0,transparent 45%),#101b19; }
+    body[data-view="desk"] .now { border-bottom:1px solid #34433f; margin-bottom:22px; }
+
+    /* 02 — Sea Glass */
+    body[data-view="board"] { --ink:#202b33; --muted:#75828b; --accent:#126b73; --tab-active:#fff; --tab-active-ink:#153a3d; --cue-bg:#fff; --cue-border:#dfe6e5; --cue-active:#e9f7f3; --playing-border:#c77841; --upload-bg:#f4faf8; --upload-border:#9fbcb6; --progress-bg:#e3e9e8; --rule:#e2e8e6; --idle-dot:#2d9e89; --idle-halo:#2d9e8920; --live-dot:#e68d43; --live-halo:#e68d4328; --stop-bg:#e76357; --stop-ink:#fff; --fade-bg:#f2c76b; --fade-ink:#3b2c13; --next-bg:#285f6a; --next-ink:#fff; --go-bg:#187b72; --go-ink:#fff; --remove-ink:#b0443c; background:#f6f8f6; color:var(--ink); }
+    body[data-view="board"] .topbar { background:#fff; border-bottom:1px solid #e1e8e5; }
+    body[data-view="board"] .brand-mark { background:#e1f3ed; color:#126b73; }
+    body[data-view="board"] .switcher { background:#eef2f0; }
+    body[data-view="board"] .playlist { background:#f2f5f3; border-right:1px solid #e1e8e5; }
+    body[data-view="board"] .count { background:#dcebe6; color:#277166; }
+    body[data-view="board"] .main { background:#fbfcfa; }
+    body[data-view="board"] .now { flex:0 0 auto; min-height:280px; background:#fff; border:1px solid #e2e9e5; border-radius:22px; padding:35px 42px; margin:25px 0; box-shadow:0 18px 60px #253b2b0a; }
+    body[data-view="board"] .now h1 { font-size:clamp(38px,5vw,66px); }
+    body[data-view="board"] .control { min-height:142px; box-shadow:0 7px 22px #253b2b0d; }
+    body[data-view="board"] .control.go { min-height:178px; }
+    body[data-view="board"] .main-foot { margin-top:auto; }
+
+    /* 03 — Amber Spotlight */
+    body[data-view="show"] { --ink:#fff9e7; --muted:#a79f8e; --accent:#f8cd6c; --tab-active:#4c3b1d; --tab-active-ink:#fff2c7; --cue-bg:#171715; --cue-border:#38352b; --cue-active:#342c19; --playing-border:#f8cd6c; --upload-bg:#181816; --upload-border:#736745; --progress-bg:#343128; --rule:#423d30; --idle-dot:#f8cd6c; --idle-halo:#f8cd6c20; --live-dot:#f8cd6c; --live-halo:#f8cd6c28; --stop-bg:#ec5646; --stop-ink:#fff; --fade-bg:#f8cd6c; --fade-ink:#241a09; --next-bg:#e4dbc6; --next-ink:#242017; --go-bg:#f8cd6c; --go-ink:#231a09; --remove-ink:#ef9b94; background:#111110; color:var(--ink); }
+    body[data-view="show"] .topbar { background:#181816; border-bottom:1px solid #38352b; }
+    body[data-view="show"] .brand-mark { background:#f8cd6c; color:#251b09; }
+    body[data-view="show"] .switcher { background:#111110; }
+    body[data-view="show"] .playlist { background:#151513; border-right:1px solid #38352b; }
+    body[data-view="show"] .count { background:#342c19; color:#f8cd6c; }
+    body[data-view="show"] .main { background:linear-gradient(135deg,#111110 40%,#241d10); }
+    body[data-view="show"] .now { text-align:center; align-items:center; }
+    body[data-view="show"] .now h1 { font-size:clamp(48px,7.5vw,110px); line-height:.96; text-transform:uppercase; letter-spacing:-.065em; max-width:1000px; }
+    body[data-view="show"] .now-kicker { margin-bottom:22px; }
+    body[data-view="show"] .progress-wrap { width:min(100%,660px); }
+    body[data-view="show"] .controls { max-width:none; }
+    body[data-view="show"] .control { min-height:160px; border-radius:8px; padding:23px; }
+    body[data-view="show"] .control strong { font-size:22px; text-transform:uppercase; }
+    body[data-view="show"] .control.go { min-height:190px; }
+    body[data-view="show"] .go strong { font-size:46px; }
+    body[data-view="show"] .main-foot { text-transform:uppercase; font-size:10px; letter-spacing:.06em; }
+
+    @media (max-width:850px) {
+      .topbar { flex-wrap:wrap; padding:15px 18px; }
+      .layout { grid-template-columns:290px minmax(0,1fr); }
+      .playlist { padding:20px 12px; }
+      .main { padding:24px; }
+      .controls { gap:8px; }
+      .control { padding:15px; }
+      .control strong { font-size:15px; }
+      body[data-view="board"] .now { padding:28px; }
+    }
+    @media (max-width:650px) {
+      .topbar { min-height:auto; }
+      .switcher { width:100%; overflow-x:auto; }
+      .switcher button { flex:1; }
+      .layout { display:flex; flex-direction:column; }
+      .playlist { order:2; flex:1; overflow-y:auto; border-right:0 !important; border-top:1px solid var(--rule); }
+      .cue-list { flex:none; overflow:visible; }
+      .main { order:1; flex:0 0 49%; min-height:0; padding:14px 18px; }
+      .now { min-height:100px; padding:12px 0; }
+      .now h1, body[data-view="show"] .now h1 { font-size:clamp(32px,9vw,50px); }
+      .now-detail { font-size:11px; margin-top:8px; }
+      .progress-wrap { margin-top:10px; }
+      .armed-banner { margin-top:8px; padding:7px 10px; }
+      .controls { grid-template-columns:repeat(3,minmax(0,1fr)); }
+      .control { min-height:88px !important; padding:10px; }
+      .control-icon { font-size:18px; }
+      .control strong { font-size:14px !important; }
+      .control small { font-size:10px; }
+      .control.go { min-height:94px !important; }
+      .go .control-icon { font-size:30px; }
+      .main-foot { display:none; }
+      body[data-view="board"] .now { min-height:100px; margin:8px 0; padding:14px; }
+      body[data-view="show"] .now { padding:12px 0; }
+    }
+  </style>
+</head>
+<body data-view="board">
+  <div class="app">
+    <header class="topbar">
+      <div class="brand"><div class="brand-mark" aria-hidden="true">▶</div><div class="brand-title">Cue / Play</div></div>
+      <nav class="switcher" aria-label="Choose colour theme">
+        <button type="button" data-switch="board" aria-selected="true">Sea Glass</button>
+        <button type="button" data-switch="desk" aria-selected="false">Midnight Mint</button>
+        <button type="button" data-switch="show" aria-selected="false">Amber Spotlight</button>
+      </nav>
+    </header>
+    <div class="layout">
+      <aside class="playlist" aria-label="Playlist">
+        <div class="side-head"><div><span class="eyebrow">Show playlist</span><h2>Audio cues</h2></div><span class="count" id="cueCount">0 cues</span></div>
+        <p class="side-help">Select a cue to play on command. Drag to reorder, or use the arrows. Nothing plays automatically.</p>
+        <div class="list-tools" aria-label="Playlist tools"><button type="button" data-list-action="sort">Sort A–Z</button><button type="button" data-list-action="reverse">Reverse</button><button type="button" data-list-action="clear">Remove all</button></div>
+        <div class="cue-list" id="cueList"></div>
+        <div class="side-bottom"><label class="upload">＋ Add MP3 files<input id="fileInput" type="file" accept="audio/mpeg,.mp3" multiple></label></div>
+      </aside>
+      <main class="main">
+        <div class="main-head"><div class="status" id="status"><span class="status-dot"></span><span id="statusText">No cues loaded</span></div></div>
+        <section class="now" aria-live="polite"><div class="now-kicker" id="nowKicker">Playlist empty</div><h1 id="nowTitle">Add MP3 files</h1><p class="now-detail" id="nowDetail">Add MP3 files on the left to build your playlist.</p><div class="progress-wrap" id="progressWrap"><div class="progress-labels"><span id="elapsed">0:00</span><span id="duration">—</span></div><div class="progress"><span id="progressFill"></span></div></div><div class="armed-banner" id="armedBanner"><span>Selected cue</span><div><strong id="armedName"></strong><em>Press Next cue now to switch, or Stop then Play.</em></div></div></section>
+        <section class="controls" id="controls" aria-label="Playback controls"></section>
+        <footer class="main-foot"><span><strong id="footLead">On demand cueing</strong> · Playback stops at the end of each track.</span><span id="footRight">Click a playlist row to choose what Play starts.</span></footer>
+      </main>
+    </div>
+  </div>
+  <audio id="audio" preload="metadata"></audio>
+  <script>
+    let cues = [], armedId = null, playingId = null, elapsed = 0, fadeTimer = null, fadeStartedAt = 0, isFading = false, draggedId = null;
+    const $ = id => document.getElementById(id);
+    const audio = $('audio');
+    const metadataQueue = [];
+    let metadataProbe = null, metadataActive = null, metadataTimeout = null;
+    const fmt = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2,'0')}`;
+    const durationLabel = cue => Number.isFinite(cue?.duration) && cue.duration > 0 ? fmt(cue.duration) : cue?.metadataState === 'pending' ? '…' : '—';
+    const current = () => cues.find(c => c.id === playingId);
+    const armed = () => cues.find(c => c.id === armedId);
+    const nextCue = () => { const i = cues.findIndex(c => c.id === playingId); return i >= 0 ? cues[i+1] : null; };
+    const nextTarget = () => current() && armedId !== playingId && armed() ? armed() : nextCue();
+    const esc = text => String(text).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    function scanNextMetadata() {
+      if (metadataActive) return;
+      while (metadataQueue.length) {
+        const cue = metadataQueue.shift();
+        if (!cues.includes(cue) || cue.metadataState !== 'pending') continue;
+        metadataActive = cue;
+        const probe = document.createElement('audio');
+        metadataProbe = probe;
+        probe.preload = 'metadata';
+        probe.addEventListener('loadedmetadata', () => {
+          if (metadataProbe === probe && Number.isFinite(probe.duration) && probe.duration > 0) finishMetadata(probe.duration);
+        });
+        probe.addEventListener('durationchange', () => {
+          if (metadataProbe === probe && Number.isFinite(probe.duration) && probe.duration > 0) finishMetadata(probe.duration);
+        });
+        probe.addEventListener('error', () => { if (metadataProbe === probe) finishMetadata(null); });
+        probe.src = cue.url;
+        probe.load();
+        metadataTimeout = setTimeout(() => finishMetadata(null), 10000);
+        return;
+      }
+    }
+    function finishMetadata(duration) {
+      const cue = metadataActive;
+      if (!cue) return;
+      clearTimeout(metadataTimeout);
+      metadataTimeout = null;
+      metadataActive = null;
+      const probe = metadataProbe;
+      metadataProbe = null;
+      probe.removeAttribute('src');
+      probe.load();
+      if (cues.includes(cue)) {
+        cue.duration = Number.isFinite(duration) && duration > 0 ? duration : null;
+        cue.metadataState = cue.duration == null ? 'unavailable' : 'ready';
+        renderList(); updateProgress();
+      }
+      scanNextMetadata();
+    }
+    function resetMetadataScan() {
+      metadataQueue.length = 0;
+      clearTimeout(metadataTimeout);
+      metadataTimeout = null;
+      metadataActive = null;
+      if (metadataProbe) {
+        const probe = metadataProbe;
+        metadataProbe = null;
+        probe.removeAttribute('src');
+        probe.load();
+      }
+    }
+    function stopPlayback(renderAfter = true) {
+      clearInterval(fadeTimer); fadeTimer = null; isFading = false; fadeStartedAt = 0;
+      audio.pause(); audio.removeAttribute('src'); audio.load(); audio.volume = 1;
+      playingId = null; elapsed = 0;
+      if (renderAfter) render();
+    }
+    function startCue(cue) {
+      if (!cue?.url) return;
+      stopPlayback(false);
+      armedId = cue.id; playingId = cue.id; elapsed = 0;
+      audio.src = cue.url; audio.volume = 1;
+      audio.play().catch(() => { if (playingId === cue.id) { stopPlayback(); alert('This MP3 could not be played by the browser.'); } });
+      render();
+    }
+    function fadeOut() {
+      if (!playingId || isFading) return;
+      isFading = true; fadeStartedAt = performance.now(); const initial = audio.volume;
+      renderControls(); renderStatus();
+      fadeTimer = setInterval(() => {
+        const ratio = Math.min(1, (performance.now()-fadeStartedAt)/2000);
+        audio.volume = Math.max(0, initial*Math.pow(1-ratio, 2.4));
+        if (ratio >= 1) stopPlayback(); else renderStatus();
+      }, 40);
+    }
+    function updateProgress() {
+      const cue = current() || armed();
+      const length = Number.isFinite(cue?.duration) && cue.duration > 0 ? cue.duration : 0;
+      const pos = current() ? elapsed : 0;
+      $('elapsed').textContent = fmt(pos);
+      $('duration').textContent = durationLabel(cue);
+      $('progressFill').style.width = length ? `${Math.min(100,pos/length*100)}%` : '0%';
+    }
+    function renderStatus() {
+      const active = !!current();
+      $('status').classList.toggle('live', active);
+      $('status').classList.toggle('fading', isFading);
+      $('statusText').textContent = active ? (isFading ? `Fading out · ${Math.max(0,2-(performance.now()-fadeStartedAt)/1000).toFixed(1)}s left` : 'Playing now') : cues.length ? 'Ready to play' : 'No cues loaded';
+    }
+    function renderList() {
+      $('cueCount').textContent = `${cues.length} cue${cues.length === 1 ? '' : 's'}`;
+      document.querySelectorAll('[data-list-action]').forEach(button => { button.disabled = cues.length === 0; });
+      $('cueList').innerHTML = cues.length ? cues.map((cue,i) => `<div class="cue-entry"><div class="cue ${cue.id === playingId ? 'is-playing' : ''}" role="button" tabindex="0" draggable="true" data-id="${cue.id}" aria-label="Select ${esc(cue.name)}" aria-current="${cue.id === armedId}">
+        <span class="cue-num">${String(i+1).padStart(2,'0')}</span><span><span class="cue-title">${esc(cue.name)}</span><span class="cue-meta">${esc(cue.detail)}</span></span><span class="cue-trail"><span class="cue-time" title="${cue.metadataState === 'pending' ? 'Reading duration' : cue.metadataState === 'unavailable' ? 'Duration unavailable' : 'Track duration'}">${durationLabel(cue)}</span><span class="cue-state">${cue.id === playingId ? 'PLAYING' : cue.id === armedId ? 'SELECTED' : ''}</span></span></div>
+        <div class="cue-tools" aria-label="Reorder or remove ${esc(cue.name)}"><button type="button" data-action="up" data-id="${cue.id}" aria-label="Move ${esc(cue.name)} up" ${i===0?'disabled':''}>↑</button><button type="button" data-action="down" data-id="${cue.id}" aria-label="Move ${esc(cue.name)} down" ${i===cues.length-1?'disabled':''}>↓</button><button type="button" data-action="remove" data-id="${cue.id}" aria-label="Remove ${esc(cue.name)}">×</button></div></div>`).join('') : '<div class="empty">Your playlist is empty. Add MP3 files to create your first cue.</div>';
+    }
+    function renderControls() {
+      const active = !!current(), next = nextTarget();
+      $('controls').innerHTML = active ? `<button class="control stop" type="button" data-control="stop"><span class="control-icon" aria-hidden="true">■</span><span><strong>Stop now</strong><small>Cut audio immediately</small></span></button><button class="control fade" type="button" data-control="fade" ${isFading?'disabled':''}><span class="control-icon" aria-hidden="true">◒</span><span><strong>${isFading?'Fading…':'Fade out'}</strong><small>Fade to silence in 2 seconds</small></span></button><button class="control next" type="button" data-control="next" ${next?'':'disabled'}><span class="control-icon" aria-hidden="true">⏭</span><span><strong>Next cue now</strong><small>${next ? `Switch to ${esc(next.name)} immediately` : 'No next cue selected or in playlist'}</small></span></button>` : `<button class="control go" type="button" data-control="go" ${armed()?'':'disabled'}><span><strong>Play cue</strong><small>${armed() ? `Start “${esc(armed().name)}” now` : 'Select a cue from the playlist'}</small></span><span class="control-icon" aria-hidden="true">▶</span></button>`;
+    }
+    function render() {
+      const active = current(), cue = active || armed();
+      renderStatus(); renderList(); renderControls();
+      $('nowKicker').textContent = active ? 'Playing now' : cue ? 'Selected cue · press Play' : 'Playlist empty';
+      $('nowTitle').textContent = cue?.name || 'Add MP3 files';
+      $('nowDetail').textContent = active ? `Now playing · ${active.detail}` : (cue ? `${cue.detail} · Ready when you are.` : 'Add MP3 files on the left to build your playlist.');
+      $('armedBanner').classList.toggle('visible', !!active && armedId !== playingId && !!armed());
+      $('armedName').textContent = armed()?.name || '';
+      $('progressWrap').style.visibility = cue ? 'visible' : 'hidden';
+      $('footLead').textContent = active ? 'On air' : 'On demand cueing';
+      $('footRight').textContent = active ? (nextTarget() ? `Next cue now: ${nextTarget().name}` : 'Last cue in playlist; select another to switch') : cue ? 'Click a playlist row to choose what Play starts.' : 'Add MP3 files to start cueing.';
+      updateProgress();
+    }
+    $('cueList').addEventListener('click', e => {
+      const tool = e.target.closest('[data-action]');
+      if (tool) {
+        const id = Number(tool.dataset.id), i = cues.findIndex(c => c.id === id);
+        if (tool.dataset.action === 'remove') {
+          const [removed] = cues.splice(i,1);
+          if (playingId === id) stopPlayback(false);
+          if (armedId === id) armedId = playingId || cues[Math.min(i,cues.length-1)]?.id || null;
+          if (metadataActive === removed) finishMetadata(null);
+          if (removed.url) URL.revokeObjectURL(removed.url);
+        } else {
+          const j = i + (tool.dataset.action === 'up' ? -1 : 1);
+          if (j >= 0 && j < cues.length) [cues[i],cues[j]] = [cues[j],cues[i]];
+        }
+        render(); return;
+      }
+      const row = e.target.closest('.cue'); if (row) { armedId = Number(row.dataset.id); render(); }
+    });
+    $('cueList').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('cue')) { e.preventDefault(); armedId = Number(e.target.dataset.id); render(); } });
+    $('cueList').addEventListener('dragstart', e => { const row = e.target.closest('.cue'); if (row) { draggedId = Number(row.dataset.id); e.dataTransfer.effectAllowed='move'; } });
+    $('cueList').addEventListener('dragover', e => { const row = e.target.closest('.cue'); if (row) { e.preventDefault(); row.classList.add('drag-over'); } });
+    $('cueList').addEventListener('dragleave', e => { e.target.closest('.cue')?.classList.remove('drag-over'); });
+    $('cueList').addEventListener('drop', e => { const row = e.target.closest('.cue'); if (!row || draggedId == null) return; e.preventDefault(); const from = cues.findIndex(c=>c.id===draggedId), to = cues.findIndex(c=>c.id===Number(row.dataset.id)); if (from >= 0 && to >= 0) cues.splice(to,0,cues.splice(from,1)[0]); draggedId=null; render(); });
+    $('controls').addEventListener('click', e => { const action = e.target.closest('[data-control]')?.dataset.control; if (action === 'go') startCue(armed()); if (action === 'stop') stopPlayback(); if (action === 'fade') fadeOut(); if (action === 'next') startCue(nextTarget()); });
+    document.querySelector('.list-tools').addEventListener('click', e => {
+      const action = e.target.closest('[data-list-action]')?.dataset.listAction;
+      if (!action || !cues.length) return;
+      if (action === 'sort') cues.sort((a,b) => a.name.localeCompare(b.name,undefined,{sensitivity:'base',numeric:true}));
+      if (action === 'reverse') cues.reverse();
+      if (action === 'clear') {
+        if (!confirm(`Remove all ${cues.length} cues from this playlist?`)) return;
+        stopPlayback(false);
+        resetMetadataScan();
+        cues.forEach(cue => { if (cue.url) URL.revokeObjectURL(cue.url); });
+        cues = []; armedId = null;
+      }
+      render();
+      if (action !== 'clear') $('cueList').scrollTop = 0;
+    });
+    $('fileInput').addEventListener('change', e => {
+      const files = [...e.target.files].filter(f => /\.mp3$/i.test(f.name) || f.type === 'audio/mpeg');
+      for (const file of files) {
+        const cue = { id:Date.now()+Math.random(), name:file.name.replace(/\.mp3$/i,''), detail:'Uploaded MP3', duration:null, metadataState:'pending', url:URL.createObjectURL(file) };
+        cues.push(cue); metadataQueue.push(cue);
+      }
+      if (!armedId) armedId = cues[0]?.id || null;
+      e.target.value=''; render(); scanNextMetadata();
+    });
+    function updatePlayingDuration() {
+      const cue = current();
+      if (cue && Number.isFinite(audio.duration) && audio.duration > 0) {
+        cue.duration = audio.duration; cue.metadataState = 'ready';
+        renderList(); updateProgress();
+      }
+    }
+    audio.addEventListener('loadedmetadata', updatePlayingDuration);
+    audio.addEventListener('durationchange', updatePlayingDuration);
+    audio.addEventListener('timeupdate', () => { elapsed=audio.currentTime; updateProgress(); });
+    audio.addEventListener('ended', () => stopPlayback());
+    document.querySelectorAll('[data-switch]').forEach(button => button.addEventListener('click', () => { document.body.dataset.view=button.dataset.switch; document.querySelectorAll('[data-switch]').forEach(b => b.setAttribute('aria-selected',String(b===button))); }));
+    render();
+  </script>
+</body>
+</html>
